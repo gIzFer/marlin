@@ -167,7 +167,54 @@ extern "C" {
 }
 
 // Reset the system to initiate a firmware flash
-WEAK void flashFirmware(const int16_t) { hal.reboot(); }
+//WEAK void flashFirmware(const int16_t) { hal.reboot(); }
+
+// TO REVIEW
+// https://claude.ai/share/71b2091b-3b62-40e2-8eb1-2be7dfb6959e
+void flashFirmware(const int16_t) {
+  // STM32H7x system bootloader (USB DFU ROM) lives at 0x1FF09800
+  // (differs from F4=0x1FFF0000, F7=0x1FF00000, H7A/B use other addresses)
+  #define DFU_BOOT_ADDRESS 0x1FF09800UL
+
+  // Flush and close serial ports before jumping
+  SERIAL_FLUSH();
+  #ifdef SERIAL_PORT
+    MYSERIAL1.end();
+  #endif
+  #ifdef SERIAL_PORT_2
+    MYSERIAL2.end();
+  #endif
+  #ifdef SERIAL_PORT_3
+    MYSERIAL3.end();
+  #endif
+
+  HAL_SuspendTick();
+
+  // Stop and reset SysTick — ESSENTIAL
+  SysTick->CTRL = SysTick->LOAD = SysTick->VAL = 0;
+
+  // Clear all pending NVIC interrupts
+  __disable_irq();
+  for (uint32_t i = 0; i < sizeof(NVIC->ICER) / sizeof(NVIC->ICER[0]); i++) {
+    NVIC->ICER[i] = 0xFFFFFFFF;
+    NVIC->ICPR[i] = 0xFFFFFFFF;
+  }
+  __enable_irq();
+
+  HAL_RCC_DeInit();  // Reset clocks to default
+  HAL_DeInit();      // De-init HAL peripherals — ESSENTIAL
+
+  __DSB();
+  __ISB();
+
+  // Set stack pointer then jump to system bootloader
+  __set_MSP(*(uint32_t *)DFU_BOOT_ADDRESS);
+  void (*SysMemBootJump)(void) = (void (*)(void))(*((uint32_t *)(DFU_BOOT_ADDRESS + 4)));
+  SysMemBootJump();
+
+  // Should never be reached — fallback hard reset
+  NVIC_SystemReset();  // Standard CMSIS, always in scope — NOT HAL_reboot()
+}
 
 // Maple Compatibility
 volatile uint32_t systick_uptime_millis = 0;
