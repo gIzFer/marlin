@@ -19,6 +19,11 @@
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 #
 
+# Custom
+Marlin/Configuration_adv_def.h
+Marlin/Configuration_adv_old.h
+Marlin/Configuration_old.h
+
 # Generated files
 _Version.h
 bdf2u8g.exe
